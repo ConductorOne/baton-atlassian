@@ -84,6 +84,8 @@ These roles are synced **directly from users only**.
 
 These roles can be assigned to **users and groups**.
 
+Workspace role entitlements are emitted per the workspace's product type: only the roles registered for that product type appear as entitlements. The `validate-workspace-roles` option (enabled by default) controls this validation; disabling it emits the full historical role list for every workspace.
+
 | Role | Description |
 |------|-------------|
 | `atlassian/user` | Basic user access to the workspace |

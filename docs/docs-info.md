@@ -23,8 +23,8 @@
 
 3. Can the connector provision any resources? If so, which ones?
 - This connector can provision User Roles, meaning that you can Grant or Revoke roles on different Workspaces (product-sites) within the organization.
-  Customer must consider that depending on their settings not all roles may be available for all sites. There are some of them that could be enabled or not on certain sites; there may be other roles that can be only configured if the user meets certain requirements.
-  The connector is unable to determine which will be effectively available, but a descriptive error message should communicate the situation when a Grant can't be provisioned.
+  The connector emits workspace role entitlements per the workspace's product type: only the roles registered for that product type (see the connector's product-role registry) are emitted as requestable entitlements. If a workspace's product type is unknown to the registry, the sync fails with an error naming the workspace and the type and both remedies — add a registry row for the product type or disable workspace role validation (`--validate-workspace-roles=false` restores the full historical role list for every workspace).
+  Residual ceiling: per-site Atlassian settings can still disable a registered role, so an emitted role may still be unavailable on a given site; in that case a descriptive error message communicates the situation when a Grant can't be provisioned, which remains the backstop.
 - This connector can also provision Group Memberships, meaning that you can Grant or Revoke a user's membership in a group.
 - This connector can also deprovision managed accounts (accounts on a verified domain): deleting a user deletes their Atlassian account across every product, after Atlassian's 14-day grace period.
 - This connector also exposes connector actions: `disable_user`/`enable_user` suspend and restore a user's access in every directory of the organization the user belongs to (this needs the API key without scopes, since Atlassian has no scope for these endpoints), and `deactivate_user`/`activate_user` deactivate and reactivate a managed account across every Atlassian product.

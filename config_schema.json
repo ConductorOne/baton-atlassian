@@ -131,6 +131,14 @@
       "stringField": {
         "rules": {}
       }
+    },
+    {
+      "name": "validate-workspace-roles",
+      "displayName": "Validate Workspace Roles",
+      "description": "When enabled (default), workspace role entitlements are limited to the roles registered for each workspace's product type, and a sync fails on an unknown product type. When disabled, the connector emits the full historical role list for every workspace.",
+      "boolField": {
+        "defaultValue": true
+      }
     }
   ],
   "displayName": "Atlassian",

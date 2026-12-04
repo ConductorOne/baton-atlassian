@@ -16,7 +16,7 @@ sidebarTitle: "Atlassian"
 | Groups | <Icon icon="square-check" iconType="solid"  color="#c937ae"/> | <Icon icon="square-check" iconType="solid"  color="#c937ae"/> |  |
 | API Tokens | <Icon icon="square-check" iconType="solid"  color="#c937ae"/> |  |  |
 
-This connector can provision roles in Atlassian workspaces. Depending on your Atlassian implementation, not all roles may be available for all workspaces, and some roles can be only configured if the user meets certain requirements. The Atlassian connector is unable to predict whether a role will be available to a user before the role is requested, but the connector will show an error if a requested role cannot be provisioned.
+This connector can provision roles in Atlassian workspaces. Workspace roles are emitted per the workspace's product type: grants on roles registered for the workspace's product keep working, and roles not registered for that product are no longer requestable. If a workspace's product type is unknown to the connector's registry, the sync fails with an error naming both remedies (add a registry row or disable workspace role validation with `--validate-workspace-roles=false`, which restores the full historical role list). Per-site Atlassian settings can still disable a registered role — the strongest per-site fact the Atlassian API exposes is the product type — so the connector still shows an error if a requested role cannot be provisioned, which remains the backstop.
 
 The connector can also add and remove users from Atlassian groups. Group membership provisioning uses the organization API key and does not require the extra endpoint access described below. Groups synced from an identity provider (SCIM) cannot be modified this way; manage those in the identity provider instead.
 
@@ -124,6 +124,8 @@ If you plan to use account provisioning to create new users, you'll need SCIM AP
 ### Optional: Request endpoints for provisioning support
 
 If you want to provision workspace roles with the connector, you must raise an Atlassian Support ticket asking the Atlassian team to enable certain necessary endpoints on your tenant.
+
+Grants on roles registered for the workspace's product keep working; roles not registered for a product are no longer requestable. If you need the previous behavior — the full role list emitted for every workspace — run with `--validate-workspace-roles=false`. Note the residual ceiling: per-site Atlassian settings can still disable a role the registry emits (product type is the strongest per-site fact the Atlassian API exposes), and the grant-time error remains the backstop for that case.
 
 <Steps>
     <Step>
