@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/conductorone/baton-atlassian/pkg/client"
@@ -167,39 +168,45 @@ func TestWorkspaceEntitlementsValidation(t *testing.T) {
 		}
 	})
 
-	t.Run("unknown product type fails the sync loudly", func(t *testing.T) {
+	t.Run("unknown product type falls back to the legacy list with a Warn", func(t *testing.T) {
 		c, wsResource := newWorkspaceFixture(t, "made-up-product")
 		b := newTestWorkspaceBuilder(c, true)
 
-		ents, _, _, err := b.Entitlements(context.Background(), wsResource, nil)
-		if err == nil {
-			t.Fatalf("expected a loud error for unknown product type, got nil")
+		ctx, warnBuf := ctxWithWarnSink(t)
+		warnUnknownProductOnce = sync.Once{}
+
+		ents, _, _, err := b.Entitlements(ctx, wsResource, nil)
+		if err != nil {
+			t.Fatalf("Entitlements: %v (an unknown product type must fall back, not fail the sync)", err)
 		}
-		for _, want := range []string{"baton-atlassian:", "made-up-product", "update the connector's product-role registry", "disable workspace role validation"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q missing %q", err.Error(), want)
+		if got := extractedRoles(t, ents); !reflect.DeepEqual(got, fullSet) {
+			t.Errorf("roles = %v, want the full legacy atlassianRoles set %v", got, fullSet)
+		}
+		for _, want := range []string{"unknown or missing workspace product type", "--validate-workspace-roles=false"} {
+			if !strings.Contains(warnBuf.String(), want) {
+				t.Errorf("Warn %q missing %q", warnBuf.String(), want)
 			}
-		}
-		if ents != nil {
-			t.Errorf("entitlements = %v, want nil on the error path", ents)
 		}
 	})
 
-	t.Run("missing type fails the sync loudly", func(t *testing.T) {
+	t.Run("missing type falls back to the legacy list with a Warn", func(t *testing.T) {
 		c, wsResource := newWorkspaceFixture(t, "")
 		b := newTestWorkspaceBuilder(c, true)
 
-		ents, _, _, err := b.Entitlements(context.Background(), wsResource, nil)
-		if err == nil {
-			t.Fatalf("expected a loud error for missing product type, got nil")
+		ctx, warnBuf := ctxWithWarnSink(t)
+		warnUnknownProductOnce = sync.Once{}
+
+		ents, _, _, err := b.Entitlements(ctx, wsResource, nil)
+		if err != nil {
+			t.Fatalf("Entitlements: %v (a missing product type must fall back, not fail the sync)", err)
 		}
-		for _, want := range []string{"baton-atlassian:", "update the connector's product-role registry", "disable workspace role validation", "Engineering"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q missing %q", err.Error(), want)
+		if got := extractedRoles(t, ents); !reflect.DeepEqual(got, fullSet) {
+			t.Errorf("roles = %v, want the full legacy atlassianRoles set %v", got, fullSet)
+		}
+		for _, want := range []string{"unknown or missing workspace product type", "--validate-workspace-roles=false"} {
+			if !strings.Contains(warnBuf.String(), want) {
+				t.Errorf("Warn %q missing %q", warnBuf.String(), want)
 			}
-		}
-		if ents != nil {
-			t.Errorf("entitlements = %v, want nil on the error path", ents)
 		}
 	})
 

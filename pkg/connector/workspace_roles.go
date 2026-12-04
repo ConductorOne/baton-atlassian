@@ -1,8 +1,13 @@
 package connector
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"sync"
+
+	"github.com/grpc-ecosystem/go-grpc-middleware/logging/zap/ctxzap"
+	"go.uber.org/zap"
 )
 
 // workspaceRolesByProduct maps an Atlassian workspace product type (the lowercase
@@ -16,8 +21,10 @@ import (
 //
 // Invariant: every value is a subset of atlassianRoles (the global candidate set).
 // A known product type resolving to an empty slice is a registry data bug and fails
-// loudly (see validRolesForProduct). Unknown real-world type strings surface as the
-// unknown-product-type error from validRolesForProduct.
+// loudly (see validRolesForProduct). Unknown or missing type strings fall back to the
+// full legacy atlassianRoles list with a one-shot Warn, so an unregistered product
+// type can never fail the whole sync on deploy; the registry keeps filtering the
+// known types.
 var workspaceRolesByProduct = map[string][]string{
 	// Full candidate set: Jira-class sites carry every registered role (AC3 baseline).
 	"jira": atlassianRoles,
@@ -30,7 +37,7 @@ var workspaceRolesByProduct = map[string][]string{
 		"atlassian/org-admin",
 	},
 	"jira-servicemanagement": jsmRoles,
-	"jsm":                     jsmRoles,
+	"jsm":                    jsmRoles,
 	"jira-product-discovery": {
 		"atlassian/user",
 		"atlassian/admin",
@@ -71,27 +78,52 @@ var jsmRoles = []string{
 	"atlassian/org-admin",
 }
 
+// warnUnknownProductOnce makes the unknown/missing-type warning one-shot per
+// process: a registry gap would otherwise warn for every workspace of that type.
+var warnUnknownProductOnce sync.Once
+
 // validRolesForProduct returns the registered roles for an Atlassian workspace product
-// type. It fails loudly for a missing/empty type, an unknown type, and a known type
-// with an empty registered role set; callers wrap the returned error with %w.
-func validRolesForProduct(productType string) ([]string, error) {
+// type. A missing/empty or unknown type falls back to the full legacy atlassianRoles
+// list with a one-shot Warn instead of failing the sync — the registry filtering is an
+// enhancement for known types, never a deploy-time hazard. It still fails loudly for a
+// known type with an empty registered role set: that is a registry data bug, which no
+// customer action can surface any other way. Callers wrap the returned error with %w.
+func validRolesForProduct(ctx context.Context, productType string) ([]string, error) {
 	normalized := strings.ToLower(strings.TrimSpace(productType))
 	if normalized == "" {
-		return nil, fmt.Errorf("baton-atlassian: workspace product type is missing or empty; cannot determine which roles it defines — update the connector's product-role registry or disable workspace role validation")
+		warnUnknownProductType(ctx, productType)
+		return atlassianRoles, nil
 	}
 
 	roles, ok := workspaceRolesByProduct[normalized]
 	if !ok {
-		return nil, fmt.Errorf("baton-atlassian: unknown workspace product type %q; cannot determine which roles it defines — update the connector's product-role registry or disable workspace role validation", productType)
+		warnUnknownProductType(ctx, productType)
+		return atlassianRoles, nil
 	}
 
 	// Developer-facing registry data bug: the remedies are intentionally omitted here
 	// because no customer action can fix a registry defect — they request the registry
-	// row change upstream, unlike the unknown/missing-type errors above, which name
-	// customer-actionable remedies.
+	// row change upstream, unlike the unknown/missing-type fallback above, which keeps
+	// the sync running and names the customer-actionable remedies in its Warn.
 	if len(roles) == 0 {
-		return nil, fmt.Errorf("baton-atlassian: product type %q has an empty registered role set — this is a registry data bug", productType)
+		return nil, fmt.Errorf(
+			"baton-atlassian: product type %q has an empty registered role set — this is a registry data bug",
+			productType,
+		)
 	}
 
 	return roles, nil
+}
+
+// warnUnknownProductType emits the one-shot Warn naming both remedies: add a registry
+// row for the type, or opt out of the registry filtering entirely with
+// --validate-workspace-roles=false.
+func warnUnknownProductType(ctx context.Context, productType string) {
+	warnUnknownProductOnce.Do(func() {
+		ctxzap.Extract(ctx).Warn(
+			"baton-atlassian: unknown or missing workspace product type; emitting the full legacy role list for such workspaces",
+			zap.String("product_type", productType),
+			zap.String("remedy", "add a registry row for this product type, or run with --validate-workspace-roles=false"),
+		)
+	})
 }

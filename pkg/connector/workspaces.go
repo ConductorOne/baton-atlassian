@@ -91,10 +91,10 @@ func (b *workspaceBuilder) Entitlements(ctx context.Context, wsResource *v2.Reso
 
 	profile := resource.GetProfile(wsResource)
 	// A missing profile or productType key yields the empty string, which the
-	// missing-or-empty-type error path in validRolesForProduct handles.
+	// unknown/missing-type fallback in validRolesForProduct handles.
 	productType, _ := resource.GetProfileStringValue(profile, "productType")
 
-	roles, err := validRolesForProduct(productType)
+	roles, err := validRolesForProduct(ctx, productType)
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("workspace %s: %w", wsResource.DisplayName, err)
 	}

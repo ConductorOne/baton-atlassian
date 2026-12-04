@@ -1,10 +1,29 @@
 package connector
 
 import (
+	"bytes"
+	"context"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"github.com/grpc-ecosystem/go-grpc-middleware/logging/zap/ctxzap"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
+
+// ctxWithWarnSink returns a ctx whose logger writes Warn+ entries to buf, so tests can
+// observe the one-shot unknown-product-type warning.
+func ctxWithWarnSink(t *testing.T) (context.Context, *bytes.Buffer) {
+	t.Helper()
+
+	buf := &bytes.Buffer{}
+	enc := zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig())
+	logger := zap.New(zapcore.NewCore(enc, zapcore.AddSync(buf), zap.WarnLevel))
+	return ctxzap.ToContext(context.Background(), logger), buf
+}
 
 // TestWorkspaceRolesRegistryInvariant pins the invariant documented on
 // workspaceRolesByProduct: every registered role set is non-empty and every slug is a
@@ -36,44 +55,56 @@ func TestWorkspaceRolesRegistryInvariant(t *testing.T) {
 }
 
 func TestValidRolesForProduct(t *testing.T) {
-	t.Run("empty type", func(t *testing.T) {
-		roles, err := validRolesForProduct("")
-		if err == nil {
-			t.Fatal("expected an error for an empty product type")
+	t.Run("empty type falls back to the legacy list with a Warn", func(t *testing.T) {
+		ctx, warnBuf := ctxWithWarnSink(t)
+		warnUnknownProductOnce = sync.Once{}
+
+		roles, err := validRolesForProduct(ctx, "")
+		if err != nil {
+			t.Fatalf("validRolesForProduct: %v (an empty type must fall back, not fail the sync)", err)
 		}
-		for _, want := range []string{"baton-atlassian:", "update the connector's product-role registry", "disable workspace role validation"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q missing %q", err.Error(), want)
+		if !reflect.DeepEqual(roles, atlassianRoles) {
+			t.Errorf("roles = %v, want the full legacy atlassianRoles list %v", roles, atlassianRoles)
+		}
+		for _, want := range []string{"unknown or missing workspace product type", "--validate-workspace-roles=false"} {
+			if !strings.Contains(warnBuf.String(), want) {
+				t.Errorf("Warn %q missing %q", warnBuf.String(), want)
 			}
-		}
-		if roles != nil {
-			t.Errorf("roles = %v, want nil on the error path", roles)
 		}
 	})
 
-	t.Run("whitespace-only type", func(t *testing.T) {
-		if _, err := validRolesForProduct("   "); err == nil {
-			t.Fatal("expected an error for a whitespace-only product type")
+	t.Run("whitespace-only type falls back to the legacy list", func(t *testing.T) {
+		warnUnknownProductOnce = sync.Once{}
+
+		roles, err := validRolesForProduct(context.Background(), "   ")
+		if err != nil {
+			t.Fatalf("validRolesForProduct: %v", err)
+		}
+		if !reflect.DeepEqual(roles, atlassianRoles) {
+			t.Errorf("roles = %v, want the full legacy atlassianRoles list %v", roles, atlassianRoles)
 		}
 	})
 
-	t.Run("unknown type", func(t *testing.T) {
-		roles, err := validRolesForProduct("made-up-product")
-		if err == nil {
-			t.Fatal("expected an error for an unknown product type")
+	t.Run("unknown type falls back to the legacy list with a Warn", func(t *testing.T) {
+		ctx, warnBuf := ctxWithWarnSink(t)
+		warnUnknownProductOnce = sync.Once{}
+
+		roles, err := validRolesForProduct(ctx, "made-up-product")
+		if err != nil {
+			t.Fatalf("validRolesForProduct: %v (an unknown type must fall back, not fail the sync)", err)
 		}
-		for _, want := range []string{"baton-atlassian:", "made-up-product", "update the connector's product-role registry", "disable workspace role validation"} {
-			if !strings.Contains(err.Error(), want) {
-				t.Errorf("error %q missing %q", err.Error(), want)
+		if !reflect.DeepEqual(roles, atlassianRoles) {
+			t.Errorf("roles = %v, want the full legacy atlassianRoles list %v", roles, atlassianRoles)
+		}
+		for _, want := range []string{"unknown or missing workspace product type", "--validate-workspace-roles=false"} {
+			if !strings.Contains(warnBuf.String(), want) {
+				t.Errorf("Warn %q missing %q", warnBuf.String(), want)
 			}
-		}
-		if roles != nil {
-			t.Errorf("roles = %v, want nil on the error path", roles)
 		}
 	})
 
 	t.Run("type is normalized case and space", func(t *testing.T) {
-		roles, err := validRolesForProduct("  Analytics ")
+		roles, err := validRolesForProduct(context.Background(), "  Analytics ")
 		if err != nil {
 			t.Fatalf("validRolesForProduct: %v", err)
 		}
@@ -86,7 +117,7 @@ func TestValidRolesForProduct(t *testing.T) {
 		workspaceRolesByProduct["temp-registry-bug"] = []string{}
 		defer delete(workspaceRolesByProduct, "temp-registry-bug")
 
-		roles, err := validRolesForProduct("temp-registry-bug")
+		roles, err := validRolesForProduct(context.Background(), "temp-registry-bug")
 		if err == nil {
 			t.Fatal("expected an error for a known type with an empty registered role set")
 		}
@@ -99,7 +130,7 @@ func TestValidRolesForProduct(t *testing.T) {
 	})
 
 	t.Run("jira returns the full candidate set", func(t *testing.T) {
-		roles, err := validRolesForProduct("jira")
+		roles, err := validRolesForProduct(context.Background(), "jira")
 		if err != nil {
 			t.Fatalf("validRolesForProduct: %v", err)
 		}
