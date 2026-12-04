@@ -87,7 +87,7 @@ func validRolesForProduct(productType string) ([]string, error) {
 
 	// Developer-facing registry data bug: the remedies are intentionally omitted here
 	// because no customer action can fix a registry defect — they request the registry
-	// row change upstream, unlike the unknown/missing-type errors below, which name
+	// row change upstream, unlike the unknown/missing-type errors above, which name
 	// customer-actionable remedies.
 	if len(roles) == 0 {
 		return nil, fmt.Errorf("baton-atlassian: product type %q has an empty registered role set — this is a registry data bug", productType)
