@@ -39,12 +39,9 @@ func resetWarnedUnknownProductTypes(t *testing.T) {
 // member of atlassianRoles (the global candidate set). A typo'd slug would otherwise
 // silently drop that entitlement on the affected product types.
 func TestWorkspaceRolesRegistryInvariant(t *testing.T) {
-	for _, product := range []string{"jira", "analytics", "confluence", "jsm", "jira-servicemanagement", "jira-product-discovery", "compass"} {
-		roles, ok := workspaceRolesByProduct[product]
-		if !ok {
-			t.Errorf("workspaceRolesByProduct missing required key %q", product)
-			continue
-		}
+	// Range over the map directly so every row — current and future — is checked; a
+	// row added later cannot escape these invariants by being left off a hardcoded list.
+	for product, roles := range workspaceRolesByProduct {
 		if len(roles) == 0 {
 			t.Errorf("workspaceRolesByProduct[%q] is empty — registry data bug", product)
 		}
@@ -149,6 +146,36 @@ func TestValidRolesForProduct(t *testing.T) {
 		}
 		if roles != nil {
 			t.Errorf("roles = %v, want nil on the error path", roles)
+		}
+	})
+
+	t.Run("real-world attributes.type forms resolve to the right row", func(t *testing.T) {
+		// Real API responses carry the human display name in attributes.type and the
+		// machine key in a separate typeKey field; every evidenced form must match a row.
+		cases := []struct {
+			productType string
+			want        []string
+		}{
+			{"Jira Software", atlassianRoles},
+			{"jira-software", atlassianRoles},
+			{"jira", atlassianRoles},
+			{"Jira Service Management", jsmRoles},
+			{"jira-service-management", jsmRoles},
+			{"jira-servicemanagement", jsmRoles},
+			{"Jira Product Discovery", workspaceRolesByProduct["jira-product-discovery"]},
+			{"jira-product-discovery", workspaceRolesByProduct["jira-product-discovery"]},
+			{"Analytics", workspaceRolesByProduct["analytics"]},
+			{"Confluence", workspaceRolesByProduct["confluence"]},
+			{"Compass", workspaceRolesByProduct["compass"]},
+		}
+		for _, tc := range cases {
+			roles, err := validRolesForProduct(context.Background(), tc.productType)
+			if err != nil {
+				t.Fatalf("validRolesForProduct(%q): %v", tc.productType, err)
+			}
+			if !reflect.DeepEqual(roles, tc.want) {
+				t.Errorf("validRolesForProduct(%q) = %v, want %v", tc.productType, roles, tc.want)
+			}
 		}
 	})
 

@@ -14,6 +14,13 @@ import (
 // `attributes.type` string returned by the Admin API's workspaces endpoint) to the roles
 // registered as available on that product.
 //
+// attributes.type carries the human display name on real API responses (e.g. "Jira
+// Software", with the machine key in a separate `typeKey` field), so each product
+// family is registered under BOTH forms, lowercased: the display name ("jira software")
+// and the machine typeKey ("jira-software"). Alias keys point at the same role slice,
+// so adding a row means adding its aliases too. Types that lowercase-match neither
+// form fall back to the full legacy list (see validRolesForProduct).
+//
 // Source: Atlassian role/product documentation and the assign/revoke role API schema
 // (POST /v1/orgs/{orgId}/users/{accountId}/roles/assign). The vendor API exposes no
 // role-definition enumeration endpoint, so this registry is the per-product existence
@@ -27,7 +34,10 @@ import (
 // known types.
 var workspaceRolesByProduct = map[string][]string{
 	// Full candidate set: Jira-class sites carry every registered role (AC3 baseline).
-	"jira": atlassianRoles,
+	// Aliases: human display name ("Jira Software") and machine typeKey ("jira-software").
+	"jira":          atlassianRoles,
+	"jira software": atlassianRoles,
+	"jira-software": atlassianRoles,
 	"confluence": {
 		"atlassian/user",
 		"atlassian/admin",
@@ -36,9 +46,22 @@ var workspaceRolesByProduct = map[string][]string{
 		"atlassian/site-admin",
 		"atlassian/org-admin",
 	},
-	"jira-servicemanagement": jsmRoles,
-	"jsm":                    jsmRoles,
+	// Aliases: display name ("Jira Service Management") and typeKey
+	// ("jira-service-management"); the contracted "jira-servicemanagement" form kept too.
+	"jira-servicemanagement":  jsmRoles,
+	"jira-service-management": jsmRoles,
+	"jira service management": jsmRoles,
+	"jsm":                     jsmRoles,
 	"jira-product-discovery": {
+		"atlassian/user",
+		"atlassian/admin",
+		"atlassian/user-access-admin",
+		"atlassian/contributor",
+		"atlassian/site-admin",
+		"atlassian/org-admin",
+	},
+	// Aliases: display name ("Jira Product Discovery") and typeKey ("jira-product-discovery").
+	"jira product discovery": {
 		"atlassian/user",
 		"atlassian/admin",
 		"atlassian/user-access-admin",
@@ -67,7 +90,8 @@ var workspaceRolesByProduct = map[string][]string{
 }
 
 // jsmRoles is the registered role set for Jira Service Management-class products.
-// Both the "jsm" and "jira-servicemanagement" keys reference this same slice.
+// All of that family's registry keys ("jsm", "jira-servicemanagement" and its display
+// name / typeKey aliases) reference this same slice.
 var jsmRoles = []string{
 	"atlassian/user",
 	"atlassian/admin",
