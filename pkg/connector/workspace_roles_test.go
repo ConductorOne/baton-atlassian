@@ -65,7 +65,7 @@ func TestValidRolesForProduct(t *testing.T) {
 		ctx, warnBuf := ctxWithWarnSink(t)
 		resetWarnedUnknownProductTypes(t)
 
-		roles, err := validRolesForProduct(ctx, "")
+		roles, err := validRolesForProduct(ctx, "", "")
 		if err != nil {
 			t.Fatalf("validRolesForProduct: %v (an empty type must fall back, not fail the sync)", err)
 		}
@@ -82,7 +82,7 @@ func TestValidRolesForProduct(t *testing.T) {
 	t.Run("whitespace-only type falls back to the legacy list", func(t *testing.T) {
 		resetWarnedUnknownProductTypes(t)
 
-		roles, err := validRolesForProduct(context.Background(), "   ")
+		roles, err := validRolesForProduct(context.Background(), "   ", "")
 		if err != nil {
 			t.Fatalf("validRolesForProduct: %v", err)
 		}
@@ -95,7 +95,7 @@ func TestValidRolesForProduct(t *testing.T) {
 		ctx, warnBuf := ctxWithWarnSink(t)
 		resetWarnedUnknownProductTypes(t)
 
-		roles, err := validRolesForProduct(ctx, "made-up-product")
+		roles, err := validRolesForProduct(ctx, "made-up-product", "")
 		if err != nil {
 			t.Fatalf("validRolesForProduct: %v (an unknown type must fall back, not fail the sync)", err)
 		}
@@ -114,7 +114,7 @@ func TestValidRolesForProduct(t *testing.T) {
 		resetWarnedUnknownProductTypes(t)
 
 		for _, productType := range []string{"made-up-product", "made-up-product", "another-made-up"} {
-			if _, err := validRolesForProduct(ctx, productType); err != nil {
+			if _, err := validRolesForProduct(ctx, productType, ""); err != nil {
 				t.Fatalf("validRolesForProduct(%q): %v", productType, err)
 			}
 		}
@@ -124,7 +124,7 @@ func TestValidRolesForProduct(t *testing.T) {
 	})
 
 	t.Run("type is normalized case and space", func(t *testing.T) {
-		roles, err := validRolesForProduct(context.Background(), "  Analytics ")
+		roles, err := validRolesForProduct(context.Background(), "  Analytics ", "")
 		if err != nil {
 			t.Fatalf("validRolesForProduct: %v", err)
 		}
@@ -133,11 +133,64 @@ func TestValidRolesForProduct(t *testing.T) {
 		}
 	})
 
+	t.Run("type unknown but typeKey matches a registered row is filtered, not fallback", func(t *testing.T) {
+		// Real response shape: attributes.type carries a display name the registry
+		// does not key on, while the stamped productTypeKey matches. The typeKey
+		// lookup must win over the fallback.
+		roles, err := validRolesForProduct(context.Background(), "Some Unregistered Display Name", "atlassian-analytics")
+		if err != nil {
+			t.Fatalf("validRolesForProduct: %v", err)
+		}
+		if !reflect.DeepEqual(roles, analyticsRoles) {
+			t.Errorf("roles = %v, want the analytics set via the productTypeKey lookup", roles)
+		}
+	})
+
+	t.Run("productType miss is tried first, typeKey second", func(t *testing.T) {
+		// Both stamps registered: productType wins (its row is the lookup result).
+		roles, err := validRolesForProduct(context.Background(), "Analytics", "jira")
+		if err != nil {
+			t.Fatalf("validRolesForProduct: %v", err)
+		}
+		if !reflect.DeepEqual(roles, analyticsRoles) {
+			t.Errorf("roles = %v, want the analytics row (productType has precedence)", roles)
+		}
+	})
+
+	t.Run("both stamps miss falls back with a Warn", func(t *testing.T) {
+		ctx, warnBuf := ctxWithWarnSink(t)
+		resetWarnedUnknownProductTypes(t)
+
+		roles, err := validRolesForProduct(ctx, "made-up-product", "made-up-key")
+		if err != nil {
+			t.Fatalf("validRolesForProduct: %v (both stamps missing must fall back, not fail the sync)", err)
+		}
+		if !reflect.DeepEqual(roles, atlassianRoles) {
+			t.Errorf("roles = %v, want the full legacy atlassianRoles list %v", roles, atlassianRoles)
+		}
+		for _, want := range []string{"unknown or missing workspace product type", "--validate-workspace-roles=false"} {
+			if !strings.Contains(warnBuf.String(), want) {
+				t.Errorf("Warn %q missing %q", warnBuf.String(), want)
+			}
+		}
+	})
+
+	t.Run("missing type but matching typeKey is filtered, not fallback", func(t *testing.T) {
+		// Profile missing attributes.type entirely but productTypeKey stamped.
+		roles, err := validRolesForProduct(context.Background(), "", "Atlassian Analytics")
+		if err != nil {
+			t.Fatalf("validRolesForProduct: %v", err)
+		}
+		if !reflect.DeepEqual(roles, analyticsRoles) {
+			t.Errorf("roles = %v, want the analytics set via the productTypeKey lookup", roles)
+		}
+	})
+
 	t.Run("known type with empty registered set", func(t *testing.T) {
 		workspaceRolesByProduct["temp-registry-bug"] = []string{}
 		defer delete(workspaceRolesByProduct, "temp-registry-bug")
 
-		roles, err := validRolesForProduct(context.Background(), "temp-registry-bug")
+		roles, err := validRolesForProduct(context.Background(), "temp-registry-bug", "")
 		if err == nil {
 			t.Fatal("expected an error for a known type with an empty registered role set")
 		}
@@ -153,23 +206,27 @@ func TestValidRolesForProduct(t *testing.T) {
 		// Real API responses carry the human display name in attributes.type and the
 		// machine key in a separate typeKey field; every evidenced form must match a row.
 		cases := []struct {
-			productType string
-			want        []string
+			productType    string
+			productTypeKey string
+			want           []string
 		}{
-			{"Jira Software", atlassianRoles},
-			{"jira-software", atlassianRoles},
-			{"jira", atlassianRoles},
-			{"Jira Service Management", jsmRoles},
-			{"jira-service-management", jsmRoles},
-			{"jira-servicemanagement", jsmRoles},
-			{"Jira Product Discovery", workspaceRolesByProduct["jira-product-discovery"]},
-			{"jira-product-discovery", workspaceRolesByProduct["jira-product-discovery"]},
-			{"Analytics", workspaceRolesByProduct["analytics"]},
-			{"Confluence", workspaceRolesByProduct["confluence"]},
-			{"Compass", workspaceRolesByProduct["compass"]},
+			{"Jira Software", "", atlassianRoles},
+			{"jira-software", "", atlassianRoles},
+			{"jira", "", atlassianRoles},
+			{"Jira Service Management", "", jsmRoles},
+			{"jira-service-management", "", jsmRoles},
+			{"jira-servicemanagement", "", jsmRoles},
+			{"Jira Product Discovery", "", workspaceRolesByProduct["jira-product-discovery"]},
+			{"jira-product-discovery", "", workspaceRolesByProduct["jira-product-discovery"]},
+			// Analytics family: the bare key, the display name and the typeKey form.
+			{"Analytics", "", analyticsRoles},
+			{"Atlassian Analytics", "", analyticsRoles},
+			{"atlassian-analytics", "", analyticsRoles},
+			{"Confluence", "", workspaceRolesByProduct["confluence"]},
+			{"Compass", "", workspaceRolesByProduct["compass"]},
 		}
 		for _, tc := range cases {
-			roles, err := validRolesForProduct(context.Background(), tc.productType)
+			roles, err := validRolesForProduct(context.Background(), tc.productType, tc.productTypeKey)
 			if err != nil {
 				t.Fatalf("validRolesForProduct(%q): %v", tc.productType, err)
 			}
@@ -180,7 +237,7 @@ func TestValidRolesForProduct(t *testing.T) {
 	})
 
 	t.Run("jira returns the full candidate set", func(t *testing.T) {
-		roles, err := validRolesForProduct(context.Background(), "jira")
+		roles, err := validRolesForProduct(context.Background(), "jira", "")
 		if err != nil {
 			t.Fatalf("validRolesForProduct: %v", err)
 		}

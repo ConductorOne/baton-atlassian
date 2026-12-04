@@ -18,8 +18,9 @@ import (
 // Software", with the machine key in a separate `typeKey` field), so each product
 // family is registered under BOTH forms, lowercased: the display name ("jira software")
 // and the machine typeKey ("jira-software"). Alias keys point at the same role slice,
-// so adding a row means adding its aliases too. Types that lowercase-match neither
-// form fall back to the full legacy list (see validRolesForProduct).
+// so adding a row means adding its aliases too. validRolesForProduct tries the
+// normalized productType first, then the normalized productTypeKey; workspaces whose
+// stamps lowercase-match no registered key fall back to the full legacy list.
 //
 // Source: Atlassian role/product documentation and the assign/revoke role API schema
 // (POST /v1/orgs/{orgId}/users/{accountId}/roles/assign). The vendor API exposes no
@@ -60,6 +61,10 @@ var workspaceRolesByProduct = map[string][]string{
 		"atlassian/site-admin",
 		"atlassian/org-admin",
 	},
+	// Aliases: display name ("Atlassian Analytics") and typeKey ("atlassian-analytics").
+	"analytics":           analyticsRoles,
+	"atlassian analytics": analyticsRoles,
+	"atlassian-analytics": analyticsRoles,
 	// Aliases: display name ("Jira Product Discovery") and typeKey ("jira-product-discovery").
 	"jira product discovery": {
 		"atlassian/user",
@@ -77,16 +82,21 @@ var workspaceRolesByProduct = map[string][]string{
 		"atlassian/site-admin",
 		"atlassian/org-admin",
 	},
-	// Analytics MUST NOT include atlassian/basic: granting it on an Analytics site
-	// 404s at the vendor assign API with "No role definition found" (the P1 this
-	// registry fixes).
-	"analytics": {
-		"atlassian/user",
-		"atlassian/admin",
-		"atlassian/user-access-admin",
-		"atlassian/site-admin",
-		"atlassian/org-admin",
-	},
+}
+
+// analyticsRoles is the registered role set for Atlassian Analytics products.
+// All of that family's registry keys ("analytics", the display name "Atlassian
+// Analytics" and the typeKey "atlassian-analytics") reference this same slice.
+//
+// Analytics MUST NOT include atlassian/basic: granting it on an Analytics site
+// 404s at the vendor assign API with "No role definition found" (the P1 this
+// registry fixes).
+var analyticsRoles = []string{
+	"atlassian/user",
+	"atlassian/admin",
+	"atlassian/user-access-admin",
+	"atlassian/site-admin",
+	"atlassian/org-admin",
 }
 
 // jsmRoles is the registered role set for Jira Service Management-class products.
@@ -108,37 +118,51 @@ var jsmRoles = []string{
 // workspace of that type. Concurrency-safe for parallel sync workers.
 var warnedUnknownProductTypes sync.Map
 
-// validRolesForProduct returns the registered roles for an Atlassian workspace product
-// type. A missing/empty or unknown type falls back to the full legacy atlassianRoles
-// list with a one-shot Warn instead of failing the sync — the registry filtering is an
-// enhancement for known types, never a deploy-time hazard. It still fails loudly for a
-// known type with an empty registered role set: that is a registry data bug, which no
-// customer action can surface any other way. Callers wrap the returned error with %w.
-func validRolesForProduct(ctx context.Context, productType string) ([]string, error) {
-	normalized := strings.ToLower(strings.TrimSpace(productType))
-	if normalized == "" {
-		warnUnknownProductType(ctx, productType)
-		return atlassianRoles, nil
+// validRolesForProduct returns the registered roles for an Atlassian workspace
+// product. It looks up BOTH profile stamps, in order: the normalized product type
+// (attributes.type, the display name on real responses) first, then the normalized
+// productTypeKey (the machine key) — so a workspace whose type is unknown but whose
+// typeKey matches a registered row still gets the filtered set. Only when BOTH miss
+// does it fall back to the full legacy atlassianRoles list with a one-shot Warn
+// instead of failing the sync — the registry filtering is an enhancement for known
+// types, never a deploy-time hazard. It still fails loudly for a matched type with an
+// empty registered role set: that is a registry data bug, which no customer action can
+// surface any other way. Callers wrap the returned error with %w.
+func validRolesForProduct(ctx context.Context, productType, productTypeKey string) ([]string, error) {
+	typeNorm := strings.ToLower(strings.TrimSpace(productType))
+	keyNorm := strings.ToLower(strings.TrimSpace(productTypeKey))
+
+	for _, normalized := range []string{typeNorm, keyNorm} {
+		if normalized == "" {
+			continue
+		}
+		roles, ok := workspaceRolesByProduct[normalized]
+		if !ok {
+			continue
+		}
+
+		// Developer-facing registry data bug: the remedies are intentionally omitted
+		// here because no customer action can fix a registry defect — they request the
+		// registry row change upstream, unlike the unknown/missing-type fallback below,
+		// which keeps the sync running and names the customer-actionable remedies in
+		// its Warn.
+		if len(roles) == 0 {
+			return nil, fmt.Errorf(
+				"baton-atlassian: product type %q has an empty registered role set — this is a registry data bug",
+				normalized,
+			)
+		}
+
+		return roles, nil
 	}
 
-	roles, ok := workspaceRolesByProduct[normalized]
-	if !ok {
-		warnUnknownProductType(ctx, productType)
-		return atlassianRoles, nil
+	// Both stamps missed: fall back with a Warn keyed on whichever raw stamp is set.
+	warnRaw := productType
+	if strings.TrimSpace(warnRaw) == "" {
+		warnRaw = productTypeKey
 	}
-
-	// Developer-facing registry data bug: the remedies are intentionally omitted here
-	// because no customer action can fix a registry defect — they request the registry
-	// row change upstream, unlike the unknown/missing-type fallback above, which keeps
-	// the sync running and names the customer-actionable remedies in its Warn.
-	if len(roles) == 0 {
-		return nil, fmt.Errorf(
-			"baton-atlassian: product type %q has an empty registered role set — this is a registry data bug",
-			productType,
-		)
-	}
-
-	return roles, nil
+	warnUnknownProductType(ctx, warnRaw)
+	return atlassianRoles, nil
 }
 
 // warnUnknownProductType emits the one-shot Warn naming both remedies: add a registry
