@@ -34,46 +34,43 @@ func TestValidateWorkspaceRolesField(t *testing.T) {
 }
 
 func TestValidateWorkspaceRolesSchemaExport(t *testing.T) {
-	raw, err := json.Marshal(Configuration)
+	// Marshal via the Configuration.MarshalJSON hook (pointer receiver) so this goes
+	// through the same protojson path `./connector config` uses to emit config_schema.json.
+	raw, err := json.Marshal(&Configuration)
 	if err != nil {
 		t.Fatalf("marshal Configuration: %v", err)
 	}
 
 	var doc struct {
 		Fields []struct {
-			FieldName     string `json:"FieldName"`
-			DefaultValue  any    `json:"DefaultValue"`
-			Variant       string `json:"Variant"`
-			ConnectorConfig struct {
-				DisplayName string `json:"DisplayName"`
-			} `json:"ConnectorConfig"`
-		} `json:"Fields"`
+			Name        string `json:"name"`
+			DisplayName string `json:"displayName"`
+			BoolField   *struct {
+				DefaultValue bool `json:"defaultValue"`
+			} `json:"boolField"`
+		} `json:"fields"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatalf("unmarshal schema: %v", err)
 	}
 
 	idx := slices.IndexFunc(doc.Fields, func(f struct {
-		FieldName     string `json:"FieldName"`
-		DefaultValue  any    `json:"DefaultValue"`
-		Variant       string `json:"Variant"`
-		ConnectorConfig struct {
-			DisplayName string `json:"DisplayName"`
-		} `json:"ConnectorConfig"`
+		Name        string `json:"name"`
+		DisplayName string `json:"displayName"`
+		BoolField   *struct {
+			DefaultValue bool `json:"defaultValue"`
+		} `json:"boolField"`
 	}) bool {
-		return f.FieldName == "validate-workspace-roles"
+		return f.Name == "validate-workspace-roles"
 	})
 	if idx < 0 {
 		t.Fatalf("exported schema is missing validate-workspace-roles: %s", raw)
 	}
 	f := doc.Fields[idx]
-	if f.ConnectorConfig.DisplayName != "Validate Workspace Roles" {
-		t.Errorf("displayName = %q, want %q (BUGBOT requires WithDisplayName)", f.ConnectorConfig.DisplayName, "Validate Workspace Roles")
+	if f.DisplayName != "Validate Workspace Roles" {
+		t.Errorf("displayName = %q, want %q (BUGBOT requires WithDisplayName)", f.DisplayName, "Validate Workspace Roles")
 	}
-	if f.Variant != "BoolField" {
-		t.Errorf("variant = %q, want BoolField", f.Variant)
-	}
-	if b, ok := f.DefaultValue.(bool); !ok || !b {
-		t.Errorf("DefaultValue = %v, want true", f.DefaultValue)
+	if f.BoolField == nil || !f.BoolField.DefaultValue {
+		t.Errorf("boolField default = %+v, want true", f.BoolField)
 	}
 }
