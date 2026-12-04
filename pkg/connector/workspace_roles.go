@@ -78,9 +78,11 @@ var jsmRoles = []string{
 	"atlassian/org-admin",
 }
 
-// warnUnknownProductOnce makes the unknown/missing-type warning one-shot per
-// process: a registry gap would otherwise warn for every workspace of that type.
-var warnUnknownProductOnce sync.Once
+// warnedUnknownProductTypes keys the normalized product type to struct{}{} values,
+// making the unknown/missing-type warning one-shot per distinct registry gap: each
+// unregistered type warns once per process without spamming the log for every
+// workspace of that type. Concurrency-safe for parallel sync workers.
+var warnedUnknownProductTypes sync.Map
 
 // validRolesForProduct returns the registered roles for an Atlassian workspace product
 // type. A missing/empty or unknown type falls back to the full legacy atlassianRoles
@@ -119,11 +121,13 @@ func validRolesForProduct(ctx context.Context, productType string) ([]string, er
 // row for the type, or opt out of the registry filtering entirely with
 // --validate-workspace-roles=false.
 func warnUnknownProductType(ctx context.Context, productType string) {
-	warnUnknownProductOnce.Do(func() {
-		ctxzap.Extract(ctx).Warn(
-			"baton-atlassian: unknown or missing workspace product type; emitting the full legacy role list for such workspaces",
-			zap.String("product_type", productType),
-			zap.String("remedy", "add a registry row for this product type, or run with --validate-workspace-roles=false"),
-		)
-	})
+	normalized := strings.ToLower(strings.TrimSpace(productType))
+	if _, alreadyWarned := warnedUnknownProductTypes.LoadOrStore(normalized, struct{}{}); alreadyWarned {
+		return
+	}
+	ctxzap.Extract(ctx).Warn(
+		"baton-atlassian: unknown or missing workspace product type; emitting the full legacy role list for such workspaces",
+		zap.String("product_type", productType),
+		zap.String("remedy", "add a registry row for this product type, or run with --validate-workspace-roles=false"),
+	)
 }

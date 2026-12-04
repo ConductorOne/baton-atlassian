@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/grpc-ecosystem/go-grpc-middleware/logging/zap/ctxzap"
@@ -23,6 +22,16 @@ func ctxWithWarnSink(t *testing.T) (context.Context, *bytes.Buffer) {
 	enc := zapcore.NewJSONEncoder(zap.NewProductionEncoderConfig())
 	logger := zap.New(zapcore.NewCore(enc, zapcore.AddSync(buf), zap.WarnLevel))
 	return ctxzap.ToContext(context.Background(), logger), buf
+}
+
+// resetWarnedUnknownProductTypes clears the per-type one-shot warning map, so tests
+// start with no types already warned (never copies the sync.Map itself).
+func resetWarnedUnknownProductTypes(t *testing.T) {
+	t.Helper()
+	warnedUnknownProductTypes.Range(func(key, _ any) bool {
+		warnedUnknownProductTypes.Delete(key)
+		return true
+	})
 }
 
 // TestWorkspaceRolesRegistryInvariant pins the invariant documented on
@@ -57,7 +66,7 @@ func TestWorkspaceRolesRegistryInvariant(t *testing.T) {
 func TestValidRolesForProduct(t *testing.T) {
 	t.Run("empty type falls back to the legacy list with a Warn", func(t *testing.T) {
 		ctx, warnBuf := ctxWithWarnSink(t)
-		warnUnknownProductOnce = sync.Once{}
+		resetWarnedUnknownProductTypes(t)
 
 		roles, err := validRolesForProduct(ctx, "")
 		if err != nil {
@@ -74,7 +83,7 @@ func TestValidRolesForProduct(t *testing.T) {
 	})
 
 	t.Run("whitespace-only type falls back to the legacy list", func(t *testing.T) {
-		warnUnknownProductOnce = sync.Once{}
+		resetWarnedUnknownProductTypes(t)
 
 		roles, err := validRolesForProduct(context.Background(), "   ")
 		if err != nil {
@@ -87,7 +96,7 @@ func TestValidRolesForProduct(t *testing.T) {
 
 	t.Run("unknown type falls back to the legacy list with a Warn", func(t *testing.T) {
 		ctx, warnBuf := ctxWithWarnSink(t)
-		warnUnknownProductOnce = sync.Once{}
+		resetWarnedUnknownProductTypes(t)
 
 		roles, err := validRolesForProduct(ctx, "made-up-product")
 		if err != nil {
@@ -100,6 +109,20 @@ func TestValidRolesForProduct(t *testing.T) {
 			if !strings.Contains(warnBuf.String(), want) {
 				t.Errorf("Warn %q missing %q", warnBuf.String(), want)
 			}
+		}
+	})
+
+	t.Run("each distinct unknown type warns once, same type does not double-warn", func(t *testing.T) {
+		ctx, warnBuf := ctxWithWarnSink(t)
+		resetWarnedUnknownProductTypes(t)
+
+		for _, productType := range []string{"made-up-product", "made-up-product", "another-made-up"} {
+			if _, err := validRolesForProduct(ctx, productType); err != nil {
+				t.Fatalf("validRolesForProduct(%q): %v", productType, err)
+			}
+		}
+		if got := strings.Count(warnBuf.String(), "unknown or missing workspace product type"); got != 2 {
+			t.Errorf("Warn fired %d times, want exactly 2: one per distinct unknown type (made-up-product, another-made-up), none for the repeat", got)
 		}
 	})
 

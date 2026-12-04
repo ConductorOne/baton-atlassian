@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/conductorone/baton-atlassian/pkg/client"
@@ -173,7 +172,7 @@ func TestWorkspaceEntitlementsValidation(t *testing.T) {
 		b := newTestWorkspaceBuilder(c, true)
 
 		ctx, warnBuf := ctxWithWarnSink(t)
-		warnUnknownProductOnce = sync.Once{}
+		resetWarnedUnknownProductTypes(t)
 
 		ents, _, _, err := b.Entitlements(ctx, wsResource, nil)
 		if err != nil {
@@ -194,7 +193,7 @@ func TestWorkspaceEntitlementsValidation(t *testing.T) {
 		b := newTestWorkspaceBuilder(c, true)
 
 		ctx, warnBuf := ctxWithWarnSink(t)
-		warnUnknownProductOnce = sync.Once{}
+		resetWarnedUnknownProductTypes(t)
 
 		ents, _, _, err := b.Entitlements(ctx, wsResource, nil)
 		if err != nil {
