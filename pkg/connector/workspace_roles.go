@@ -85,6 +85,10 @@ func validRolesForProduct(productType string) ([]string, error) {
 		return nil, fmt.Errorf("baton-atlassian: unknown workspace product type %q; cannot determine which roles it defines — update the connector's product-role registry or disable workspace role validation", productType)
 	}
 
+	// Developer-facing registry data bug: the remedies are intentionally omitted here
+	// because no customer action can fix a registry defect — they request the registry
+	// row change upstream, unlike the unknown/missing-type errors below, which name
+	// customer-actionable remedies.
 	if len(roles) == 0 {
 		return nil, fmt.Errorf("baton-atlassian: product type %q has an empty registered role set — this is a registry data bug", productType)
 	}

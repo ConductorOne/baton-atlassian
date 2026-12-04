@@ -141,26 +141,29 @@ func TestWorkspaceEntitlementsValidation(t *testing.T) {
 			t.Errorf("roles = %v, want the full atlassianRoles set in candidate order %v", got, fullSet)
 		}
 
-		sample := ents[0]
-		foundUser, foundGroup := false, false
-		for _, rt := range sample.GrantableTo {
-			if rt.Id == userResourceType.Id {
-				foundUser = true
+		// Assert the exact legacy construction for EVERY entitlement, not just ents[0].
+		legacyDisplayName := fmt.Sprintf("jira: %s", testWorkspaceName)
+		for i, ent := range ents {
+			foundUser, foundGroup := false, false
+			for _, rt := range ent.GrantableTo {
+				if rt.Id == userResourceType.Id {
+					foundUser = true
+				}
+				if rt.Id == groupResourceType.Id {
+					foundGroup = true
+				}
 			}
-			if rt.Id == groupResourceType.Id {
-				foundGroup = true
+			if !foundUser || !foundGroup {
+				t.Errorf("ent %d grantable-to targets = %v, want user and group resource types", i, ent.GrantableTo)
 			}
-		}
-		if !foundUser || !foundGroup {
-			t.Errorf("grantable-to targets = %v, want user and group resource types", sample.GrantableTo)
-		}
-		wantDisplay := fmt.Sprintf("%s on %s", fullSet[0], fmt.Sprintf("jira: %s", testWorkspaceName))
-		if sample.DisplayName != wantDisplay {
-			t.Errorf("DisplayName = %q, want %q", sample.DisplayName, wantDisplay)
-		}
-		wantDescription := fmt.Sprintf("Role '%s' applied in %s.", fullSet[0], fmt.Sprintf("jira: %s", testWorkspaceName))
-		if sample.Description != wantDescription {
-			t.Errorf("Description = %q, want %q", sample.Description, wantDescription)
+			wantDisplay := fmt.Sprintf("%s on %s", fullSet[i], legacyDisplayName)
+			if ent.DisplayName != wantDisplay {
+				t.Errorf("ent %d DisplayName = %q, want %q", i, ent.DisplayName, wantDisplay)
+			}
+			wantDescription := fmt.Sprintf("Role '%s' applied in %s.", fullSet[i], legacyDisplayName)
+			if ent.Description != wantDescription {
+				t.Errorf("ent %d Description = %q, want %q", i, ent.Description, wantDescription)
+			}
 		}
 	})
 
@@ -190,7 +193,7 @@ func TestWorkspaceEntitlementsValidation(t *testing.T) {
 		if err == nil {
 			t.Fatalf("expected a loud error for missing product type, got nil")
 		}
-		for _, want := range []string{"baton-atlassian:", "update the connector's product-role registry", "disable workspace role validation"} {
+		for _, want := range []string{"baton-atlassian:", "update the connector's product-role registry", "disable workspace role validation", "Engineering"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q missing %q", err.Error(), want)
 			}
