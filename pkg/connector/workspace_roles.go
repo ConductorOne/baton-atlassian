@@ -36,6 +36,17 @@ import (
 var workspaceRolesByProduct = map[string][]string{
 	// Full candidate set: Jira-class sites carry every registered role (AC3 baseline).
 	// Aliases: human display name ("Jira Software") and machine typeKey ("jira-software").
+	//
+	// Deliberate inclusion: the jira rows keep the FULL Atlassian canonical candidate
+	// set (atlassianRoles), including atlassian/customer and the roles Atlassian's
+	// RoleId schema scopes to other products (guest/contributor/stakeholder on
+	// non-Jira products). Absence of a role definition on a specific Jira site cannot
+	// be verified offline: the Organizations REST API exposes no role-definition
+	// enumeration endpoint. Trimming these rows risks removing roles real tenants do
+	// carry. A tenant requesting such a role on a site without the definition hits
+	// the grant-time 404 at the assign API; the pre-existing descriptive error there
+	// is the backstop. --validate-workspace-roles=false restores full unfiltered
+	// emission.
 	"jira":          atlassianRoles,
 	"jira software": atlassianRoles,
 	"jira-software": atlassianRoles,
@@ -53,27 +64,13 @@ var workspaceRolesByProduct = map[string][]string{
 	"jira-service-management": jsmRoles,
 	"jira service management": jsmRoles,
 	"jsm":                     jsmRoles,
-	"jira-product-discovery": {
-		"atlassian/user",
-		"atlassian/admin",
-		"atlassian/user-access-admin",
-		"atlassian/contributor",
-		"atlassian/site-admin",
-		"atlassian/org-admin",
-	},
+	"jira-product-discovery":  jpdRoles,
 	// Aliases: display name ("Atlassian Analytics") and typeKey ("atlassian-analytics").
 	"analytics":           analyticsRoles,
 	"atlassian analytics": analyticsRoles,
 	"atlassian-analytics": analyticsRoles,
 	// Aliases: display name ("Jira Product Discovery") and typeKey ("jira-product-discovery").
-	"jira product discovery": {
-		"atlassian/user",
-		"atlassian/admin",
-		"atlassian/user-access-admin",
-		"atlassian/contributor",
-		"atlassian/site-admin",
-		"atlassian/org-admin",
-	},
+	"jira product discovery": jpdRoles,
 	"compass": {
 		"atlassian/user",
 		"atlassian/admin",
@@ -108,6 +105,20 @@ var jsmRoles = []string{
 	"atlassian/user-access-admin",
 	"atlassian/customer",
 	"atlassian/stakeholder",
+	"atlassian/site-admin",
+	"atlassian/org-admin",
+}
+
+// jpdRoles is the registered role set for Jira Product Discovery products.
+// Both of that family's registry keys — the typeKey "jira-product-discovery" and
+// the display name "Jira Product Discovery" — reference this same slice, matching
+// the file's alias convention (jira shares atlassianRoles, jsm shares jsmRoles,
+// analytics shares analyticsRoles).
+var jpdRoles = []string{
+	"atlassian/user",
+	"atlassian/admin",
+	"atlassian/user-access-admin",
+	"atlassian/contributor",
 	"atlassian/site-admin",
 	"atlassian/org-admin",
 }
