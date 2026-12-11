@@ -3,6 +3,7 @@ package connector
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/conductorone/baton-atlassian/pkg/client"
@@ -27,8 +28,9 @@ var atlassianRoles = []string{
 }
 
 type workspaceBuilder struct {
-	resourceType *v2.ResourceType
-	client       *client.AtlassianClient
+	resourceType           *v2.ResourceType
+	client                 *client.AtlassianClient
+	validateWorkspaceRoles bool
 }
 
 func (b *workspaceBuilder) ResourceType(_ context.Context) *v2.ResourceType {
@@ -68,19 +70,51 @@ func (b *workspaceBuilder) List(ctx context.Context, _ *v2.ResourceId, pToken *p
 	return resources, nextPageToken, nil, nil
 }
 
-func (b *workspaceBuilder) Entitlements(_ context.Context, resource *v2.Resource, _ *pagination.Token) ([]*v2.Entitlement, string, annotations.Annotations, error) {
-	var workspaceEntitlements []*v2.Entitlement
+func (b *workspaceBuilder) Entitlements(ctx context.Context, wsResource *v2.Resource, _ *pagination.Token) ([]*v2.Entitlement, string, annotations.Annotations, error) {
+	if !b.validateWorkspaceRoles {
+		var workspaceEntitlements []*v2.Entitlement
 
-	for _, role := range atlassianRoles {
-		displayName := fmt.Sprintf("%s on %s", role, resource.DisplayName)
-		description := fmt.Sprintf("Role '%s' applied in %s.", role, resource.DisplayName)
+		for _, role := range atlassianRoles {
+			displayName := fmt.Sprintf("%s on %s", role, wsResource.DisplayName)
+			description := fmt.Sprintf("Role '%s' applied in %s.", role, wsResource.DisplayName)
+			assigmentOptions := []entitlement.EntitlementOption{
+				entitlement.WithGrantableTo(userResourceType, groupResourceType),
+				entitlement.WithDescription(description),
+				entitlement.WithDisplayName(displayName),
+			}
+			roleID := fmt.Sprintf("role:%s", role)
+			workspaceEntitlements = append(workspaceEntitlements, entitlement.NewPermissionEntitlement(wsResource, roleID, assigmentOptions...))
+		}
+
+		return workspaceEntitlements, "", nil, nil
+	}
+
+	profile := resource.GetProfile(wsResource)
+	// Missing profile keys yield the empty string, which the unknown/missing-type
+	// fallback in validRolesForProduct handles. Both stamps are tried: productType
+	// first, then productTypeKey.
+	productType, _ := resource.GetProfileStringValue(profile, "productType")
+	productTypeKey, _ := resource.GetProfileStringValue(profile, "productTypeKey")
+
+	roles, err := validRolesForProduct(ctx, productType, productTypeKey)
+	if err != nil {
+		return nil, "", nil, fmt.Errorf("workspace %s: %w", wsResource.DisplayName, err)
+	}
+
+	var workspaceEntitlements []*v2.Entitlement
+	for _, candidate := range atlassianRoles {
+		if !slices.Contains(roles, candidate) {
+			continue
+		}
+		displayName := fmt.Sprintf("%s on %s", candidate, wsResource.DisplayName)
+		description := fmt.Sprintf("Role '%s' applied in %s.", candidate, wsResource.DisplayName)
 		assigmentOptions := []entitlement.EntitlementOption{
 			entitlement.WithGrantableTo(userResourceType, groupResourceType),
 			entitlement.WithDescription(description),
 			entitlement.WithDisplayName(displayName),
 		}
-		roleID := fmt.Sprintf("role:%s", role)
-		workspaceEntitlements = append(workspaceEntitlements, entitlement.NewPermissionEntitlement(resource, roleID, assigmentOptions...))
+		roleID := fmt.Sprintf("role:%s", candidate)
+		workspaceEntitlements = append(workspaceEntitlements, entitlement.NewPermissionEntitlement(wsResource, roleID, assigmentOptions...))
 	}
 
 	return workspaceEntitlements, "", nil, nil
@@ -140,12 +174,17 @@ func parseIntoWorkspaceResource(workspace client.Workspace) (*v2.Resource, error
 		displayName,
 		workspaceResourceType,
 		workspace.Id,
+		resource.WithResourceProfile(map[string]any{
+			"productType":    workspace.Attributes.Type,
+			"productTypeKey": workspace.Attributes.TypeKey,
+		}),
 	)
 }
 
-func newWorkspaceBuilder(c *client.AtlassianClient) *workspaceBuilder {
+func newWorkspaceBuilder(c *client.AtlassianClient, validateWorkspaceRoles bool) *workspaceBuilder {
 	return &workspaceBuilder{
-		resourceType: workspaceResourceType,
-		client:       c,
+		resourceType:           workspaceResourceType,
+		client:                 c,
+		validateWorkspaceRoles: validateWorkspaceRoles,
 	}
 }
