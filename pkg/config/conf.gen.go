@@ -9,6 +9,7 @@ type Atlassian struct {
 	ScimToken string `mapstructure:"scim-token"`
 	ScimBaseUrl string `mapstructure:"scim-base-url"`
 	BaseUrl string `mapstructure:"base-url"`
+	ValidateWorkspaceRoles bool `mapstructure:"validate-workspace-roles"`
 }
 
 func (c *Atlassian) findFieldByTag(tagValue string) (any, bool) {

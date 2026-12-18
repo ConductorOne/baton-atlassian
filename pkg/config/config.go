@@ -44,12 +44,23 @@ var (
 		field.WithExportTarget(field.ExportTargetCLIOnly),
 	)
 
+	ValidateWorkspaceRolesField = field.BoolField(
+		"validate-workspace-roles",
+		field.WithDescription("When enabled (default), workspace role entitlements are limited to the roles "+
+			"registered for each workspace's product type; an unknown or missing product type falls back to "+
+			"the full historical role list with a one-shot warning. When disabled, the connector emits the "+
+			"full historical role list for every workspace."),
+		field.WithDefaultValue(true),
+		field.WithDisplayName("Validate Workspace Roles"),
+	)
+
 	ConfigurationFields = []field.SchemaField{
 		AccessTokenField,
 		OrganizationIDField,
 		ScimTokenField,
 		ScimBaseUrlField,
 		BaseURLField,
+		ValidateWorkspaceRolesField,
 	}
 )
 
