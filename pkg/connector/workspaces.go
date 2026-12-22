@@ -3,7 +3,6 @@ package connector
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/conductorone/baton-atlassian/pkg/client"
@@ -12,6 +11,12 @@ import (
 	"github.com/conductorone/baton-sdk/pkg/pagination"
 	"github.com/conductorone/baton-sdk/pkg/types/entitlement"
 	"github.com/conductorone/baton-sdk/pkg/types/resource"
+)
+
+// Workspace profile keys that carry the product from List to Entitlements.
+const (
+	profileProductType    = "productType"
+	profileProductTypeKey = "productTypeKey"
 )
 
 var atlassianRoles = []string{
@@ -70,50 +75,26 @@ func (b *workspaceBuilder) List(ctx context.Context, _ *v2.ResourceId, pToken *p
 	return resources, nextPageToken, nil, nil
 }
 
-func (b *workspaceBuilder) Entitlements(ctx context.Context, wsResource *v2.Resource, _ *pagination.Token) ([]*v2.Entitlement, string, annotations.Annotations, error) {
-	if !b.validateWorkspaceRoles {
-		var workspaceEntitlements []*v2.Entitlement
-
-		for _, role := range atlassianRoles {
-			displayName := fmt.Sprintf("%s on %s", role, wsResource.DisplayName)
-			description := fmt.Sprintf("Role '%s' applied in %s.", role, wsResource.DisplayName)
-			assigmentOptions := []entitlement.EntitlementOption{
-				entitlement.WithGrantableTo(userResourceType, groupResourceType),
-				entitlement.WithDescription(description),
-				entitlement.WithDisplayName(displayName),
-			}
-			roleID := fmt.Sprintf("role:%s", role)
-			workspaceEntitlements = append(workspaceEntitlements, entitlement.NewPermissionEntitlement(wsResource, roleID, assigmentOptions...))
-		}
-
-		return workspaceEntitlements, "", nil, nil
+func (b *workspaceBuilder) Entitlements(_ context.Context, wsResource *v2.Resource, _ *pagination.Token) ([]*v2.Entitlement, string, annotations.Annotations, error) {
+	roles := atlassianRoles
+	if b.validateWorkspaceRoles {
+		profile := resource.GetProfile(wsResource)
+		productType, _ := resource.GetProfileStringValue(profile, profileProductType)
+		productTypeKey, _ := resource.GetProfileStringValue(profile, profileProductTypeKey)
+		roles = availableWorkspaceRoles(productType, productTypeKey)
 	}
 
-	profile := resource.GetProfile(wsResource)
-	// Missing profile keys yield the empty string, which the unknown/missing-type
-	// fallback in validRolesForProduct handles. Both stamps are tried: productType
-	// first, then productTypeKey.
-	productType, _ := resource.GetProfileStringValue(profile, "productType")
-	productTypeKey, _ := resource.GetProfileStringValue(profile, "productTypeKey")
-
-	roles, err := validRolesForProduct(ctx, productType, productTypeKey)
-	if err != nil {
-		return nil, "", nil, fmt.Errorf("workspace %s: %w", wsResource.DisplayName, err)
-	}
-
-	var workspaceEntitlements []*v2.Entitlement
-	for _, candidate := range atlassianRoles {
-		if !slices.Contains(roles, candidate) {
-			continue
-		}
-		displayName := fmt.Sprintf("%s on %s", candidate, wsResource.DisplayName)
-		description := fmt.Sprintf("Role '%s' applied in %s.", candidate, wsResource.DisplayName)
+	workspaceEntitlements := make([]*v2.Entitlement, 0, len(roles))
+	for _, role := range roles {
+		displayName := fmt.Sprintf("%s on %s", role, wsResource.DisplayName)
+		description := fmt.Sprintf("Role '%s' applied in %s.", role, wsResource.DisplayName)
+		// Groups can hold these roles, but Grant and Revoke only support users.
 		assigmentOptions := []entitlement.EntitlementOption{
-			entitlement.WithGrantableTo(userResourceType, groupResourceType),
+			entitlement.WithGrantableTo(userResourceType),
 			entitlement.WithDescription(description),
 			entitlement.WithDisplayName(displayName),
 		}
-		roleID := fmt.Sprintf("role:%s", candidate)
+		roleID := fmt.Sprintf("role:%s", role)
 		workspaceEntitlements = append(workspaceEntitlements, entitlement.NewPermissionEntitlement(wsResource, roleID, assigmentOptions...))
 	}
 
@@ -126,6 +107,10 @@ func (b *workspaceBuilder) Grants(_ context.Context, _ *v2.Resource, _ *paginati
 }
 
 func (b *workspaceBuilder) Grant(ctx context.Context, principal *v2.Resource, entitlement *v2.Entitlement) (annotations.Annotations, error) {
+	if principal.Id.ResourceType != userResourceType.Id {
+		return nil, fmt.Errorf("baton-atlassian: only users can be granted workspace roles, got %s", principal.Id.ResourceType)
+	}
+
 	userID := principal.Id.Resource
 	workspaceID, roleID, err := extractIDsFromEntitlements(entitlement.Id)
 	if err != nil {
@@ -141,6 +126,10 @@ func (b *workspaceBuilder) Grant(ctx context.Context, principal *v2.Resource, en
 }
 
 func (b *workspaceBuilder) Revoke(ctx context.Context, grant *v2.Grant) (annotations.Annotations, error) {
+	if grant.Principal.Id.ResourceType != userResourceType.Id {
+		return nil, fmt.Errorf("baton-atlassian: only users can be revoked from workspace roles, got %s", grant.Principal.Id.ResourceType)
+	}
+
 	userID := grant.Principal.Id.Resource
 	workspaceID, roleID, err := extractIDsFromEntitlements(grant.Entitlement.Id)
 	if err != nil {
@@ -175,8 +164,8 @@ func parseIntoWorkspaceResource(workspace client.Workspace) (*v2.Resource, error
 		workspaceResourceType,
 		workspace.Id,
 		resource.WithResourceProfile(map[string]any{
-			"productType":    workspace.Attributes.Type,
-			"productTypeKey": workspace.Attributes.TypeKey,
+			profileProductType:    workspace.Attributes.Type,
+			profileProductTypeKey: workspace.Attributes.TypeKey,
 		}),
 	)
 }

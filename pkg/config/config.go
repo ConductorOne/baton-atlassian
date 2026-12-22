@@ -46,10 +46,8 @@ var (
 
 	ValidateWorkspaceRolesField = field.BoolField(
 		"validate-workspace-roles",
-		field.WithDescription("When enabled (default), workspace role entitlements are limited to the roles "+
-			"registered for each workspace's product type; an unknown or missing product type falls back to "+
-			"the full historical role list with a one-shot warning. When disabled, the connector emits the "+
-			"full historical role list for every workspace."),
+		field.WithDescription("When enabled (default), the connector doesn't offer workspace roles that Atlassian is known to reject "+
+			"for the workspace's product. When disabled, it offers every workspace role on every workspace."),
 		field.WithDefaultValue(true),
 		field.WithDisplayName("Validate Workspace Roles"),
 	)

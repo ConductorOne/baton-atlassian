@@ -82,9 +82,9 @@ These roles are synced **directly from users only**.
 
 ### Workspace-level Roles
 
-These roles can be assigned to **users and groups**.
+These roles are synced from **users and groups**. They can be granted to and revoked from **users only**.
 
-Workspace role entitlements are emitted per the workspace's product type: only the roles registered for that product type appear as entitlements. If a workspace's product type is unknown to the connector's registry (or missing), that workspace gets the full historical role list with a one-shot warning. The registry lookup covers both profile stamps on the workspace: the display-name form (`productType`, e.g. `Atlassian Analytics`) is tried first, then the type-key form (`productTypeKey`, e.g. `atlassian-analytics`); the Analytics family registers all three forms (`analytics`, `atlassian analytics`, `atlassian-analytics`), and only a workspace matching neither stamp falls back to the full historical role list. The `validate-workspace-roles` option (enabled by default) controls this validation; disabling it emits the full historical role list for every workspace.
+Roles that Atlassian is known to reject for a workspace's product are left out, for example `atlassian/basic` on Atlassian Analytics. Other products list every role below. Use `--validate-workspace-roles=false` to list every role on every workspace.
 
 | Role | Description |
 |------|-------------|
@@ -157,6 +157,7 @@ Flags:
       --sync-resources strings                           The resource IDs to sync ($BATON_SYNC_RESOURCES)
       --task-concurrency int                             The number of Baton tasks to run concurrently in service mode. Tasks may include sync, grant, revoke, and more. Minimum value is 1, maximum value is 100. ($BATON_TASK_CONCURRENCY) (default 3)
       --ticketing                                        This must be set to enable ticketing support ($BATON_TICKETING)
+      --validate-workspace-roles[=true|false]            When enabled (default), the connector doesn't offer workspace roles that Atlassian is known to reject for the workspace's product. When disabled, it offers every workspace role on every workspace. ($BATON_VALIDATE_WORKSPACE_ROLES) (default true)
   -v, --version                                          version for baton-atlassian
       --workers int                                      The number of sync workers to use. -1 for auto-detect, 0 for sequential, >0 for parallel ($BATON_WORKERS)
 
