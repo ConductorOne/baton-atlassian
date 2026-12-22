@@ -6,7 +6,7 @@
 This connector is intended to use for managing general aspects of an Atlassian Organization, not specifically limited to any product or site.
 People will be able to provision Roles for the users on different Workspaces (product-site) if they have the Atlassian feature enabled for their organization. Users can also be provisioned into and out of groups (group membership), and managed accounts (on a verified domain) can be deprovisioned, which deletes the Atlassian account across every product after Atlassian's 14-day grace period. Connector actions can also suspend or restore a user's access in every directory of the organization (`disable_user`, `enable_user`), and deactivate or reactivate a managed account across every Atlassian product (`deactivate_user`, `activate_user`). The connector also syncs organization API tokens and can create accounts through Atlassian's SCIM API when SCIM credentials are configured.
 
-Check out [Baton](https://github.com/conductorone/baton) to learn more the project in general.
+Check out [Baton](https://github.com/conductorone/baton-sdk) to learn more the project in general.
 
 # Prerequisites
 
@@ -39,13 +39,12 @@ baton resources
 
 ```
 docker run --rm -v $(pwd):/out -e BATON_ACCESS_TOKEN=ACCESS_TOKEN -e BATON_ORGANIZATION_ID=ORG_ID public.ecr.aws/conductorone/baton-atlassian:latest -f "/out/sync.c1z"
-docker run --rm -v $(pwd):/out ghcr.io/conductorone/baton:latest -f "/out/sync.c1z" resources
 ```
 
 ## source
 
 ```
-go install github.com/conductorone/baton/cmd/baton@main
+git clone --depth 1 https://github.com/ConductorOne/baton-sdk && (cd baton-sdk && go install ./cmd/baton)
 go install github.com/conductorone/baton-atlassian/cmd/baton-atlassian@main
 
 baton-atlassian --access-token ACCESS_TOKEN --organization-id ORG_ID
