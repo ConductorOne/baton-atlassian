@@ -15,14 +15,14 @@ import (
 
 type Connector struct {
 	client                 *client.AtlassianClient
-	validateWorkspaceRoles bool
+	offerAllWorkspaceRoles bool
 }
 
 // ResourceSyncers returns a ResourceSyncer for each resource type that should be synced from the upstream service.
 func (d *Connector) ResourceSyncers(_ context.Context) []connectorbuilder.ResourceSyncer {
 	return []connectorbuilder.ResourceSyncer{
 		newUserBuilder(d.client),
-		newWorkspaceBuilder(d.client, d.validateWorkspaceRoles),
+		newWorkspaceBuilder(d.client, d.offerAllWorkspaceRoles),
 		newGroupBuilder(d.client),
 		newOrganizationBuilder(d.client),
 		newAPITokenBuilder(d.client),
@@ -104,7 +104,7 @@ func (d *Connector) Validate(_ context.Context) (annotations.Annotations, error)
 }
 
 // New returns a new instance of the connector.
-func New(ctx context.Context, accessToken, scimToken, organizationID, scimBaseUrl, baseURL string, validateWorkspaceRoles bool) (*Connector, error) {
+func New(ctx context.Context, accessToken, scimToken, organizationID, scimBaseUrl, baseURL string, offerAllWorkspaceRoles bool) (*Connector, error) {
 	l := ctxzap.Extract(ctx)
 
 	clientOpts := []client.Option{
@@ -132,6 +132,6 @@ func New(ctx context.Context, accessToken, scimToken, organizationID, scimBaseUr
 
 	return &Connector{
 		client:                 atlassianClient,
-		validateWorkspaceRoles: validateWorkspaceRoles,
+		offerAllWorkspaceRoles: offerAllWorkspaceRoles,
 	}, nil
 }

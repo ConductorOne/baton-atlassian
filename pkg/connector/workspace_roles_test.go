@@ -38,7 +38,11 @@ func TestAvailableWorkspaceRoles(t *testing.T) {
 		{"bitbucket", "Bitbucket", "bitbucket", withoutGuest},
 		{"case and spaces are ignored", "  ROVO ", "", withoutGuest},
 		{"unverified product keeps every role", "Jira Service Management", "jira-servicedesk", atlassianRoles},
-		{"unknown product keeps every role", "Studio", "studio", atlassianRoles},
+		{"assets", "Assets", "cmdb", withoutGuest},
+		{"studio", "Studio", "studio", withoutGuest},
+		{"jira administration", "Jira Administration", "jira", slices.Concat([]string{"atlassian/admin"}, admins)},
+		{"bare jira type key keeps every role", "Jira", "jira", atlassianRoles},
+		{"unknown product keeps every role", "New Product", "new-product", atlassianRoles},
 		{"missing product keeps every role", "", "", atlassianRoles},
 	}
 	for _, tt := range tests {

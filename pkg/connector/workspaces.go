@@ -37,7 +37,7 @@ var atlassianRoles = []string{
 type workspaceBuilder struct {
 	resourceType           *v2.ResourceType
 	client                 *client.AtlassianClient
-	validateWorkspaceRoles bool
+	offerAllWorkspaceRoles bool
 }
 
 func (b *workspaceBuilder) ResourceType(_ context.Context) *v2.ResourceType {
@@ -79,7 +79,7 @@ func (b *workspaceBuilder) List(ctx context.Context, _ *v2.ResourceId, pToken *p
 
 func (b *workspaceBuilder) Entitlements(_ context.Context, wsResource *v2.Resource, _ *pagination.Token) ([]*v2.Entitlement, string, annotations.Annotations, error) {
 	roles := atlassianRoles
-	if b.validateWorkspaceRoles {
+	if !b.offerAllWorkspaceRoles {
 		profile := resource.GetProfile(wsResource)
 		productType, _ := resource.GetProfileStringValue(profile, profileProductType)
 		productTypeKey, _ := resource.GetProfileStringValue(profile, profileProductTypeKey)
@@ -121,7 +121,7 @@ func (b *workspaceBuilder) Grant(ctx context.Context, principal *v2.Resource, en
 
 	err = b.client.AssignRoleToUser(ctx, userID, workspaceID, roleID)
 	if err != nil {
-		return annotations.Annotations{}, err
+		return nil, fmt.Errorf("baton-atlassian: failed to assign role %s on workspace %s: %w", roleID, workspaceID, err)
 	}
 
 	return nil, nil
@@ -140,7 +140,7 @@ func (b *workspaceBuilder) Revoke(ctx context.Context, grant *v2.Grant) (annotat
 
 	err = b.client.RevokeRoleFromUser(ctx, userID, workspaceID, roleID)
 	if err != nil {
-		return annotations.Annotations{}, err
+		return nil, fmt.Errorf("baton-atlassian: failed to revoke role %s on workspace %s: %w", roleID, workspaceID, err)
 	}
 
 	return nil, nil
@@ -172,10 +172,10 @@ func parseIntoWorkspaceResource(workspace client.Workspace) (*v2.Resource, error
 	)
 }
 
-func newWorkspaceBuilder(c *client.AtlassianClient, validateWorkspaceRoles bool) *workspaceBuilder {
+func newWorkspaceBuilder(c *client.AtlassianClient, offerAllWorkspaceRoles bool) *workspaceBuilder {
 	return &workspaceBuilder{
 		resourceType:           workspaceResourceType,
 		client:                 c,
-		validateWorkspaceRoles: validateWorkspaceRoles,
+		offerAllWorkspaceRoles: offerAllWorkspaceRoles,
 	}
 }

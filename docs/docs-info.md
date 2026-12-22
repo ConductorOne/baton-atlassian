@@ -17,14 +17,14 @@
   - `atlassian/ai-access`: Atlassian Intelligence access (Premium/Enterprise plans only)
 
 - **Workspace-level Roles**: Roles assigned to **users and groups** on specific workspaces (product-sites)
-  - `atlassian/user`, `atlassian/admin`, `atlassian/guest`, `atlassian/contributor`, `atlassian/customer`, `atlassian/basic`, `atlassian/stakeholder`
+  - `atlassian/user`, `atlassian/admin`, `atlassian/guest`, `atlassian/contributor`, `atlassian/customer`, `atlassian/basic`, `atlassian/stakeholder`, `atlassian/user-access-admin`, `atlassian/site-admin`, `atlassian/org-admin`
 
 - **Group Memberships**: Users that belong to each group
 
 3. Can the connector provision any resources? If so, which ones?
 - This connector can provision User Roles, meaning that you can Grant or Revoke roles on different Workspaces (product-sites) within the organization.
   Roles can be granted to and revoked from users only. Roles held by groups are synced but can't be provisioned.
-  The connector leaves out the roles Atlassian is known to reject for a workspace's product with a 404 "No role definition found" (`unavailableWorkspaceRoles` in `pkg/connector/workspace_roles.go`). Products not listed there keep every role. `--validate-workspace-roles=false` emits every role on every workspace.
+  The connector leaves out the roles Atlassian rejects for a workspace's product with a 404 "No role definition found" (`unavailableWorkspaceRoles` in `pkg/connector/workspace_roles.go`). Products not listed there keep every role. If someone already holds a role that is left out, its grant is still emitted but has no entitlement. `--offer-all-workspace-roles` emits every role on every workspace.
   Atlassian doesn't publish which roles each product supports, so an emitted role may still be unavailable on a workspace. The grant then fails with Atlassian's error.
 - This connector can also provision Group Memberships, meaning that you can Grant or Revoke a user's membership in a group.
 - This connector can also deprovision managed accounts (accounts on a verified domain): deleting a user deletes their Atlassian account across every product, after Atlassian's 14-day grace period.

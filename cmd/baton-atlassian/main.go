@@ -60,7 +60,7 @@ func getConnector(ctx context.Context, cfg *config.Atlassian) (types.ConnectorSe
 		cfg.OrganizationId,
 		cfg.ScimBaseUrl,
 		cfg.BaseUrl,
-		cfg.ValidateWorkspaceRoles,
+		cfg.OfferAllWorkspaceRoles,
 	)
 
 	if err != nil {

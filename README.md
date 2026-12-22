@@ -83,7 +83,7 @@ These roles are synced **directly from users only**.
 
 These roles are synced from **users and groups**. They can be granted to and revoked from **users only**.
 
-Roles that Atlassian is known to reject for a workspace's product are left out, for example `atlassian/basic` on Atlassian Analytics. Other products list every role below. Use `--validate-workspace-roles=false` to list every role on every workspace.
+Roles that Atlassian reports as not defined for a workspace's product are left out. This affects Analytics, Assets, Bitbucket, Confluence, Jira Administration, Jira Software, Rovo and Studio. Other products list every role below. Use `--offer-all-workspace-roles` to list every role on every workspace.
 
 | Role | Description |
 |------|-------------|
@@ -143,6 +143,7 @@ Flags:
       --log-level string                                 The log level: debug, info, warn, error ($BATON_LOG_LEVEL) (default "info")
       --log-level-debug-expires-at string                The timestamp indicating when debug-level logging should expire ($BATON_LOG_LEVEL_DEBUG_EXPIRES_AT)
       --log-path strings                                 The file path to write logs to ($BATON_LOG_PATH)
+      --offer-all-workspace-roles[=true|false]           Offer every workspace role on every workspace, including roles that Atlassian reports as not defined for the workspace's product. Requests for those roles fail. ($BATON_OFFER_ALL_WORKSPACE_ROLES)
       --organization-id string                           required: Organization that will be synchronized. ($BATON_ORGANIZATION_ID)
       --otel-collector-endpoint string                   The endpoint of the OpenTelemetry collector to send observability data to (used for both tracing and logging if specific endpoints are not provided) ($BATON_OTEL_COLLECTOR_ENDPOINT)
       --parallel-sync                                    Deprecated: use --workers instead. ($BATON_PARALLEL_SYNC)
@@ -156,7 +157,6 @@ Flags:
       --sync-resources strings                           The resource IDs to sync ($BATON_SYNC_RESOURCES)
       --task-concurrency int                             The number of Baton tasks to run concurrently in service mode. Tasks may include sync, grant, revoke, and more. Minimum value is 1, maximum value is 100. ($BATON_TASK_CONCURRENCY) (default 3)
       --ticketing                                        This must be set to enable ticketing support ($BATON_TICKETING)
-      --validate-workspace-roles[=true|false]            When enabled (default), the connector doesn't offer workspace roles that Atlassian is known to reject for the workspace's product. When disabled, it offers every workspace role on every workspace. ($BATON_VALIDATE_WORKSPACE_ROLES) (default true)
   -v, --version                                          version for baton-atlassian
       --workers int                                      The number of sync workers to use. -1 for auto-detect, 0 for sequential, >0 for parallel ($BATON_WORKERS)
 
