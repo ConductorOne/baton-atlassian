@@ -16,6 +16,8 @@ import (
 	"github.com/conductorone/baton-sdk/pkg/types/entitlement"
 	"github.com/conductorone/baton-sdk/pkg/types/grant"
 	"github.com/conductorone/baton-sdk/pkg/types/resource"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 const testWorkspaceID = "ari:cloud:jira-software::site/ws-1"
@@ -142,8 +144,8 @@ func TestWorkspaceProvisioningPrincipal(t *testing.T) {
 	t.Run("group is rejected without calling Atlassian", func(t *testing.T) {
 		paths, grantErr, revokeErr := provision(t, groupResourceType)
 		for _, err := range []error{grantErr, revokeErr} {
-			if err == nil || !strings.HasPrefix(err.Error(), "baton-atlassian: only users") {
-				t.Errorf("error = %v, want a users-only error", err)
+			if status.Code(err) != codes.InvalidArgument || !strings.Contains(err.Error(), "baton-atlassian: only users") {
+				t.Errorf("error = %v, want a users-only InvalidArgument error", err)
 			}
 		}
 		if len(paths) != 0 {

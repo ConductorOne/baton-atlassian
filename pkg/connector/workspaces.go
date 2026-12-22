@@ -11,6 +11,8 @@ import (
 	"github.com/conductorone/baton-sdk/pkg/pagination"
 	"github.com/conductorone/baton-sdk/pkg/types/entitlement"
 	"github.com/conductorone/baton-sdk/pkg/types/resource"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // Workspace profile keys that carry the product from List to Entitlements.
@@ -108,7 +110,7 @@ func (b *workspaceBuilder) Grants(_ context.Context, _ *v2.Resource, _ *paginati
 
 func (b *workspaceBuilder) Grant(ctx context.Context, principal *v2.Resource, entitlement *v2.Entitlement) (annotations.Annotations, error) {
 	if principal.Id.ResourceType != userResourceType.Id {
-		return nil, fmt.Errorf("baton-atlassian: only users can be granted workspace roles, got %s", principal.Id.ResourceType)
+		return nil, status.Errorf(codes.InvalidArgument, "baton-atlassian: only users can be granted workspace roles, got %s", principal.Id.ResourceType)
 	}
 
 	userID := principal.Id.Resource
@@ -127,7 +129,7 @@ func (b *workspaceBuilder) Grant(ctx context.Context, principal *v2.Resource, en
 
 func (b *workspaceBuilder) Revoke(ctx context.Context, grant *v2.Grant) (annotations.Annotations, error) {
 	if grant.Principal.Id.ResourceType != userResourceType.Id {
-		return nil, fmt.Errorf("baton-atlassian: only users can be revoked from workspace roles, got %s", grant.Principal.Id.ResourceType)
+		return nil, status.Errorf(codes.InvalidArgument, "baton-atlassian: only users can be revoked from workspace roles, got %s", grant.Principal.Id.ResourceType)
 	}
 
 	userID := grant.Principal.Id.Resource
