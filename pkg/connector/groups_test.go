@@ -12,6 +12,7 @@ import (
 
 	"github.com/conductorone/baton-atlassian/pkg/client"
 	v2 "github.com/conductorone/baton-sdk/pb/c1/connector/v2"
+	"github.com/conductorone/baton-sdk/pkg/annotations"
 	"github.com/conductorone/baton-sdk/pkg/pagination"
 	"github.com/conductorone/baton-sdk/pkg/types/resource"
 	"google.golang.org/grpc/codes"
@@ -150,6 +151,12 @@ func TestGroupGrantsForResourceType(t *testing.T) {
 
 	var got []string
 	for _, g := range drainGroupGrants(t, newGroupBuilder(c)) {
+		// Workspace roles can't be revoked from a group, while group membership can be revoked.
+		annos := annotations.Annotations(g.GetAnnotations())
+		wantImmutable := g.GetEntitlement().GetResource().GetId().GetResourceType() == workspaceResourceType.Id
+		if gotImmutable := annos.Contains(&v2.GrantImmutable{}); gotImmutable != wantImmutable {
+			t.Errorf("%s: immutable = %v, want %v", g.GetId(), gotImmutable, wantImmutable)
+		}
 		got = append(got, g.GetEntitlement().GetId()+" <- "+g.GetPrincipal().GetId().GetResourceType()+":"+g.GetPrincipal().GetId().GetResource())
 	}
 	sort.Strings(got)

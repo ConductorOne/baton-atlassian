@@ -15,10 +15,6 @@ import (
 // mistake hides access people really hold: users.go and groups.go emit a grant for every
 // role Atlassian reports, and the grant would reference an entitlement that doesn't exist.
 //
-// The analytics entry comes from a failed customer grant (CXH-2262), and only atlassian/basic
-// was checked there. The others were observed on a test organization on 2026-12-22 by calling
-// the endpoint for each role listed.
-//
 // "Unsupported role" (400) is not enough to exclude a role. Atlassian returns it for
 // atlassian/guest on Confluence, where groups do hold that role.
 //
