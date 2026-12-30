@@ -46,7 +46,7 @@ var unavailableWorkspaceRoles = map[string][]string{
 		"atlassian/basic",
 		"atlassian/stakeholder",
 	},
-	// App admin is the only role Atlassian defines here.
+	// Only admin, site-admin and org-admin are kept here.
 	"jira administration": {
 		"atlassian/user",
 		"atlassian/user-access-admin",
