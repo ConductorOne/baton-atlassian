@@ -17,14 +17,15 @@
   - `atlassian/ai-access`: Atlassian Intelligence access (Premium/Enterprise plans only)
 
 - **Workspace-level Roles**: Roles assigned to **users and groups** on specific workspaces (product-sites)
-  - `atlassian/user`, `atlassian/admin`, `atlassian/guest`, `atlassian/contributor`, `atlassian/customer`, `atlassian/basic`, `atlassian/stakeholder`
+  - `atlassian/user`, `atlassian/admin`, `atlassian/guest`, `atlassian/contributor`, `atlassian/customer`, `atlassian/basic`, `atlassian/stakeholder`, `atlassian/user-access-admin`, `atlassian/site-admin`, `atlassian/org-admin`
 
 - **Group Memberships**: Users that belong to each group
 
 3. Can the connector provision any resources? If so, which ones?
 - This connector can provision User Roles, meaning that you can Grant or Revoke roles on different Workspaces (product-sites) within the organization.
-  Customer must consider that depending on their settings not all roles may be available for all sites. There are some of them that could be enabled or not on certain sites; there may be other roles that can be only configured if the user meets certain requirements.
-  The connector is unable to determine which will be effectively available, but a descriptive error message should communicate the situation when a Grant can't be provisioned.
+  Roles can be granted to and revoked from users only. Roles held by groups are synced but can't be provisioned.
+  The connector leaves out the roles Atlassian rejects for a workspace's product with a 404 "No role definition found" (`unavailableWorkspaceRoles` in `pkg/connector/workspace_roles.go`). Products not listed there keep every role. If someone already holds a role that is left out, its grant is still emitted but has no entitlement. `--offer-all-workspace-roles` emits every role on every workspace.
+  Atlassian doesn't publish which roles each product supports, so an emitted role may still be unavailable on a workspace. The grant then fails with Atlassian's error.
 - This connector can also provision Group Memberships, meaning that you can Grant or Revoke a user's membership in a group.
 - This connector can also deprovision managed accounts (accounts on a verified domain): deleting a user deletes their Atlassian account across every product, after Atlassian's 14-day grace period.
 - This connector also exposes connector actions: `disable_user`/`enable_user` suspend and restore a user's access in every directory of the organization the user belongs to (this needs the API key without scopes, since Atlassian has no scope for these endpoints), and `deactivate_user`/`activate_user` deactivate and reactivate a managed account across every Atlassian product.

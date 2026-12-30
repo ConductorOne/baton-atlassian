@@ -44,12 +44,21 @@ var (
 		field.WithExportTarget(field.ExportTargetCLIOnly),
 	)
 
+	OfferAllWorkspaceRolesField = field.BoolField(
+		"offer-all-workspace-roles",
+		field.WithDescription("Offer every workspace role on every workspace, including roles that Atlassian reports as not defined "+
+			"for the workspace's product. Requests for those roles fail."),
+		field.WithDefaultValue(false),
+		field.WithDisplayName("Offer All Workspace Roles"),
+	)
+
 	ConfigurationFields = []field.SchemaField{
 		AccessTokenField,
 		OrganizationIDField,
 		ScimTokenField,
 		ScimBaseUrlField,
 		BaseURLField,
+		OfferAllWorkspaceRolesField,
 	}
 )
 

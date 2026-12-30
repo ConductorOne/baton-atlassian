@@ -334,7 +334,8 @@ func groupRoleAssignmentGrants(group *v2.Resource, roleAssignments []client.Role
 
 		for _, role := range roleAssignment.Roles {
 			entitlementID := fmt.Sprintf("role:%s", role)
-			grants = append(grants, grant.NewGrant(workspaceResource, entitlementID, group))
+			// Workspace roles can only be revoked from users, so a role held by a group is read-only.
+			grants = append(grants, grant.NewGrant(workspaceResource, entitlementID, group, grant.WithAnnotation(&v2.GrantImmutable{})))
 		}
 	}
 	return grants

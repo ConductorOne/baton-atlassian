@@ -81,7 +81,9 @@ These roles are synced **directly from users only**.
 
 ### Workspace-level Roles
 
-These roles can be assigned to **users and groups**.
+These roles are synced from **users and groups**. They can be granted to and revoked from **users only**.
+
+Roles that Atlassian reports as not defined for a workspace's product are left out. This affects Analytics, Assets, Bitbucket, Confluence, Jira Administration, Jira Software, Rovo and Studio. Other products list every role below. Use `--offer-all-workspace-roles` to list every role on every workspace.
 
 | Role | Description |
 |------|-------------|
@@ -141,6 +143,7 @@ Flags:
       --log-level string                                 The log level: debug, info, warn, error ($BATON_LOG_LEVEL) (default "info")
       --log-level-debug-expires-at string                The timestamp indicating when debug-level logging should expire ($BATON_LOG_LEVEL_DEBUG_EXPIRES_AT)
       --log-path strings                                 The file path to write logs to ($BATON_LOG_PATH)
+      --offer-all-workspace-roles[=true|false]           Offer every workspace role on every workspace, including roles that Atlassian reports as not defined for the workspace's product. Requests for those roles fail. ($BATON_OFFER_ALL_WORKSPACE_ROLES)
       --organization-id string                           required: Organization that will be synchronized. ($BATON_ORGANIZATION_ID)
       --otel-collector-endpoint string                   The endpoint of the OpenTelemetry collector to send observability data to (used for both tracing and logging if specific endpoints are not provided) ($BATON_OTEL_COLLECTOR_ENDPOINT)
       --parallel-sync                                    Deprecated: use --workers instead. ($BATON_PARALLEL_SYNC)

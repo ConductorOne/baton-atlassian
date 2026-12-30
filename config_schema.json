@@ -131,6 +131,12 @@
       "stringField": {
         "rules": {}
       }
+    },
+    {
+      "name": "offer-all-workspace-roles",
+      "displayName": "Offer All Workspace Roles",
+      "description": "Offer every workspace role on every workspace, including roles that Atlassian reports as not defined for the workspace's product. Requests for those roles fail.",
+      "boolField": {}
     }
   ],
   "displayName": "Atlassian",
